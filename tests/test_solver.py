@@ -19,6 +19,38 @@ def capacity_reference(limit, items):
     return best[-1]
 
 
+def value_reference(limit, items):
+    unreachable = limit + 1
+    lightest = [0] + [unreachable] * sum(value for _, value in items)
+    reach = 0
+    for weight, value in items:
+        reach += value
+        for score in range(reach, value - 1, -1):
+            lightest[score] = min(lightest[score], lightest[score - value] + weight)
+    return max(score for score, weight in enumerate(lightest) if weight <= limit)
+
+
+def brute_force(limit, items):
+    usable = [(weight, value) for weight, value in items if weight <= limit]
+    if sum(weight for weight, _ in usable) <= limit:
+        return sum(value for _, value in usable)
+
+    def search(index, room):
+        if index == len(usable):
+            return 0
+        weight, value = usable[index]
+        best = search(index + 1, room)
+        if weight <= room:
+            best = max(best, value + search(index + 1, room - weight))
+        return best
+
+    return search(0, limit)
+
+
+def large_capacity_items():
+    return [(10**12 - index, 1 + index % 4) for index in range(500)]
+
+
 class CapacityTests(TestCase):
     def test_capacity_exact_fit_and_lane_growth(self):
         items = [(7, 25), (3, 14), (6, 20), (5, 17)]
@@ -43,6 +75,35 @@ class CapacityTests(TestCase):
 
     def test_zero_values_and_duplicates(self):
         self.assertEqual(main.solve_case(5, [2, 2, 2, 2, 1], [0, 3, 3, 3, 0]), 6)
+
+
+class ValueAndSubsetTests(TestCase):
+    def test_value_random_vs_reference(self):
+        rng = Random(2)
+        for _ in range(300):
+            room = rng.randint(1, 60)
+            items = [(rng.randint(1, room), rng.randint(1, 4))
+                     for _ in range(rng.randint(1, 25))]
+            weights, values = map(sum, zip(*items))
+            self.assertEqual(main.val_dp(room, items, weights, values), capacity_reference(room, items))
+
+    def test_large_capacity_value_dp(self):
+        room = 10**18 // 4_000
+        items = large_capacity_items()
+        weights, values = map(sum, zip(*items))
+        self.assertEqual(main.val_dp(room, items, weights, values), value_reference(room, items))
+        self.assertEqual(main.val_dp(10**18, [(7, 5)], 7, 5), 5)
+
+    def test_mitm_random_vs_brute_force(self):
+        rng = Random(3)
+        for count in [*range(15)] * 3 + [18]:
+            items = [(rng.randint(1, 10**12), rng.randint(0, 10**9)) for _ in range(count)]
+            room = sum(weight for weight, _ in items) // 2
+            self.assertEqual(main.mitm(room, items), brute_force(room, items))
+
+    def test_mitm_thirty_items_exact_fit(self):
+        items = [(10**12, 10**9 - index) for index in range(30)]
+        self.assertEqual(main.mitm(13 * 10**12, items), sum(value for _, value in items[:13]))
 
 
 class EntryTests(TestCase):

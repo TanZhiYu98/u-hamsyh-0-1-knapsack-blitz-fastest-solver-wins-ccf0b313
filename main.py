@@ -1,4 +1,6 @@
 import os
+from bisect import bisect_right
+from itertools import repeat
 
 
 def parse(data: bytes) -> list[tuple[int, list[int], list[int]]]:
@@ -47,6 +49,57 @@ def cap_dp(capacity: int, items: list[tuple[int, int]], total_value: int) -> int
         select = keep - (keep >> guard_shift)
         packed = included ^ ((included ^ packed) & select)
     return packed >> (reach * width)
+
+
+def val_dp(capacity: int, items: list[tuple[int, int]], total_weight: int, total_value: int) -> int:
+    unreachable = total_weight + 1
+    guard_shift = (unreachable * 2).bit_length()
+    width = guard_shift + 1
+    lane_mask = (1 << width) - 1
+    full_mask = (1 << ((total_value + 1) * width)) - 1
+    ones = full_mask // lane_mask
+    guards = ones << guard_shift
+    packed = unreachable * (ones - 1)
+
+    for weight, value in items:
+        # Lane j tracks the weight to reach at least j. A shift fills lanes below v
+        # with zero, so taking this item in those lanes costs just its weight.
+        included = ((packed << (value * width)) & full_mask) + weight * ones
+        keep = ((included | guards) - packed) & guards
+        select = keep - (keep >> guard_shift)
+        packed = included ^ ((included ^ packed) & select)
+
+    limit = min(capacity, total_weight) * ones
+    feasible = ((limit | guards) - packed) & guards
+    return feasible.bit_count() - 1
+
+
+def subset_totals(items: list[tuple[int, int]]) -> tuple[list[int], list[int]]:
+    weights, values = [0], [0]
+    for weight, value in items:
+        weights += [previous + weight for previous in weights]
+        values += [previous + value for previous in values]
+    return weights, values
+
+
+def mitm(capacity: int, items: list[tuple[int, int]]) -> int:
+    middle = len(items) // 2
+    left_weights, left_values = subset_totals(items[:middle])
+    right_weights, right_values = subset_totals(items[middle:])
+
+    by_weight = sorted(range(len(right_weights)), key=right_weights.__getitem__)
+    frontier_weights, frontier_values = [], []
+    best = -1
+    for index in by_weight:
+        value = right_values[index]
+        if value > best:
+            best = value
+            frontier_weights.append(right_weights[index])
+            frontier_values.append(value)
+
+    positions = map(bisect_right, repeat(frontier_weights), (capacity - weight for weight in left_weights))
+    return max(value + frontier_values[position - 1]
+               for value, position in zip(left_values, positions) if position)
 
 
 def solve_case(capacity: int, weights: list[int], values: list[int]) -> int:
