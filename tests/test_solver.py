@@ -19,6 +19,32 @@ def capacity_reference(limit, items):
     return best[-1]
 
 
+class CapacityTests(TestCase):
+    def test_capacity_exact_fit_and_lane_growth(self):
+        items = [(7, 25), (3, 14), (6, 20), (5, 17)]
+        self.assertEqual(main.cap_dp(10, items, 76), 39)
+        self.assertEqual(main.cap_dp(60, [(2, 11), (7, 3)], 14), 14)
+
+    def test_capacity_random_vs_reference(self):
+        rng = Random(1)
+        for _ in range(300):
+            room = rng.randrange(1, 61)
+            items = [(rng.randint(1, room), rng.randint(1, 10**9))
+                     for _ in range(rng.randint(1, 25))]
+            self.assertEqual(main.cap_dp(room, items, sum(value for _, value in items)),
+                             capacity_reference(room, items))
+
+    def test_group_by_weight_keeps_optimum(self):
+        items = [(1, value) for value in range(50, 250)] + [(7, 3)] * 50
+        grouped = main.group_by_weight(60, items)
+        self.assertEqual(len(grouped), 68)
+        self.assertEqual(main.cap_dp(60, grouped, sum(value for _, value in grouped)),
+                         capacity_reference(60, items))
+
+    def test_zero_values_and_duplicates(self):
+        self.assertEqual(main.solve_case(5, [2, 2, 2, 2, 1], [0, 3, 3, 3, 0]), 6)
+
+
 class EntryTests(TestCase):
     def test_parse_empty_case_alignment(self):
         batch = b"3\n0 12\n1 9\n3 7\n0 0\n"

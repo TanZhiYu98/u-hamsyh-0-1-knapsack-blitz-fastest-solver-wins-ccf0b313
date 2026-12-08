@@ -13,6 +13,42 @@ def parse(data: bytes) -> list[tuple[int, list[int], list[int]]]:
     return cases
 
 
+def group_by_weight(capacity: int, items: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    buckets = {}
+    for weight, value in items:
+        buckets.setdefault(weight, []).append(value)
+    return [(weight, value) for weight in sorted(buckets)
+            for value in sorted(buckets[weight], reverse=True)[:capacity // weight]]
+
+
+def cap_dp(capacity: int, items: list[tuple[int, int]], total_value: int) -> int:
+    width = total_value.bit_length() + 1
+    guard_shift = width - 1
+    lane_mask = (1 << width) - 1
+    full_mask = lane_mask
+    ones = 1
+    guards = 1 << guard_shift
+    packed = 0
+    reach = 0
+    for weight, value in sorted(items):
+        if reach < capacity:
+            new_reach = min(reach + weight, capacity)
+            full_mask = (1 << ((new_reach + 1) * width)) - 1
+            new_ones = full_mask // lane_mask
+            # Above the old reach, the best value was the old top lane.
+            packed |= (packed >> (reach * width)) * (new_ones - ones)
+            ones = new_ones
+            guards = ones << guard_shift
+            reach = new_reach
+
+        included = ((packed + value * ones) << (weight * width)) & full_mask
+        # A guard survives subtraction exactly where skipping is at least as good.
+        keep = ((packed | guards) - included) & guards
+        select = keep - (keep >> guard_shift)
+        packed = included ^ ((included ^ packed) & select)
+    return packed >> (reach * width)
+
+
 def solve_case(capacity: int, weights: list[int], values: list[int]) -> int:
     if sum(weights) <= capacity:
         return sum(values)
@@ -28,11 +64,9 @@ def solve_case(capacity: int, weights: list[int], values: list[int]) -> int:
         return total_value
     if capacity * len(items) > 2_000_000:
         raise NotImplementedError("capacity DP cannot yet handle this case")
-    best = [0] * (capacity + 1)
-    for weight, value in items:
-        for room in range(capacity, weight - 1, -1):
-            best[room] = max(best[room], best[room - weight] + value)
-    return best[-1]
+    if len(items) > capacity:
+        items = group_by_weight(capacity, items)
+    return cap_dp(capacity, items, total_value)
 
 
 def run(in_dir: str, out_dir: str) -> None:
