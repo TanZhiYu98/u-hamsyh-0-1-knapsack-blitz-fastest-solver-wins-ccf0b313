@@ -2,6 +2,7 @@ from pathlib import Path
 from random import Random
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 import main
 
@@ -104,6 +105,31 @@ class ValueAndSubsetTests(TestCase):
     def test_mitm_thirty_items_exact_fit(self):
         items = [(10**12, 10**9 - index) for index in range(30)]
         self.assertEqual(main.mitm(13 * 10**12, items), sum(value for _, value in items[:13]))
+
+
+class DispatchTests(TestCase):
+    def test_solve_random_all_shapes(self):
+        rng = Random(5)
+        for _ in range(500):
+            count = rng.randint(0, 22)
+            room = rng.choice([0, 1, 7, 50, 10**6, 10**18])
+            items = [(rng.choice([rng.randint(1, 60), rng.randint(1, 10**12)]),
+                      rng.randint(0, rng.choice([4, 10**9]))) for _ in range(count)]
+            weights = [weight for weight, _ in items]
+            values = [value for _, value in items]
+            self.assertEqual(main.solve_case(room, weights, values), brute_force(room, items))
+
+    def test_dispatch_uses_value_lanes_for_large_capacity(self):
+        room = 10**18 // 4_000
+        items = large_capacity_items()
+        weights, values = map(list, zip(*items))
+        with patch.object(main, "cap_dp", side_effect=AssertionError("capacity DP selected")):
+            self.assertEqual(main.solve_case(room, weights, values), value_reference(room, items))
+
+    def test_dispatch_uses_subsets_for_large_weights_and_values(self):
+        weights = [10**12] * 8
+        values = [10**9 - index for index in range(8)]
+        self.assertEqual(main.solve_case(3 * 10**12, weights, values), sum(values[:3]))
 
 
 class EntryTests(TestCase):

@@ -3,6 +3,10 @@ from bisect import bisect_right
 from itertools import repeat
 
 
+NO_COST = float("inf")
+MAX_DP_CELLS = 50_000_000
+
+
 def parse(data: bytes) -> list[tuple[int, list[int], list[int]]]:
     numbers = list(map(int, data.split()))
     cases = []
@@ -102,6 +106,32 @@ def mitm(capacity: int, items: list[tuple[int, int]]) -> int:
                for value, position in zip(left_values, positions) if position)
 
 
+def dispatch(capacity: int, items: list[tuple[int, int]], total_weight: int, total_value: int) -> int:
+    capacity = min(capacity, total_weight)
+    if len(items) > capacity:
+        items = group_by_weight(capacity, items)
+    count = len(items)
+
+    capacity_cost = value_cost = subset_cost = NO_COST
+    if count * capacity <= MAX_DP_CELLS:
+        capacity_cost = count * (40 + capacity * total_value.bit_length() // 64)
+    if count * total_value <= MAX_DP_CELLS:
+        value_cost = count * (40 + total_value * total_weight.bit_length() // 64)
+    if count <= 34:
+        subset_cost = 3 << ((count + 1) // 2)
+
+    if capacity_cost == value_cost == subset_cost == NO_COST:
+        # Valid cases always admit at least one of the three estimates above.
+        if count <= 40:
+            return mitm(capacity, items)
+        return val_dp(capacity, items, total_weight, total_value)
+    if capacity_cost <= min(value_cost, subset_cost):
+        return cap_dp(capacity, items, total_value)
+    if value_cost <= subset_cost:
+        return val_dp(capacity, items, total_weight, total_value)
+    return mitm(capacity, items)
+
+
 def solve_case(capacity: int, weights: list[int], values: list[int]) -> int:
     if sum(weights) <= capacity:
         return sum(values)
@@ -115,11 +145,7 @@ def solve_case(capacity: int, weights: list[int], values: list[int]) -> int:
     total_value = sum(value for _, value in items)
     if total_weight <= capacity:
         return total_value
-    if capacity * len(items) > 2_000_000:
-        raise NotImplementedError("capacity DP cannot yet handle this case")
-    if len(items) > capacity:
-        items = group_by_weight(capacity, items)
-    return cap_dp(capacity, items, total_value)
+    return dispatch(capacity, items, total_weight, total_value)
 
 
 def run(in_dir: str, out_dir: str) -> None:
